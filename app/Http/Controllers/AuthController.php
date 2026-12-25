@@ -8,6 +8,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
@@ -85,6 +86,16 @@ class AuthController extends Controller
             ]);
         } catch (QueryException $exception) {
             $input = $request->except(['password', 'password_confirmation']);
+            $sqlState = (string) $exception->getCode();
+            $databaseError = strtolower($exception->getPrevious()?->getMessage() ?? '');
+
+            Log::error('Database operation failed during registration.', [
+                'exception_class' => get_class($exception),
+                'sql_state' => $sqlState,
+                'connection' => $exception->getConnectionName(),
+                'query' => $exception->getSql(),
+                'database_error' => $exception->getPrevious()?->getMessage(),
+            ]);
 
             if ($exception instanceof UniqueConstraintViolationException) {
                 return back()->withInput($input)->withErrors([
@@ -92,10 +103,15 @@ class AuthController extends Controller
                 ]);
             }
 
-            report($exception);
+            $missingTable = in_array($sqlState, ['42P01', '42S02'], true)
+                || str_contains($databaseError, 'no such table');
+
+            $message = $missingTable
+                ? 'Pendaftaran gagal karena skema database belum lengkap. Jalankan php artisan migrate --force, lalu coba lagi.'
+                : 'Pendaftaran gagal saat mengakses database. Periksa konfigurasi dan log aplikasi, lalu coba lagi.';
 
             return back()->withInput($input)->withErrors([
-                'email' => 'Pendaftaran tidak dapat diproses saat ini. Silakan coba lagi nanti.',
+                'email' => $message,
             ]);
         }
 

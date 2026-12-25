@@ -3,14 +3,40 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use App\Models\Recipe;
 use App\Services\RecipeImageService;
 
 class RecipeController extends Controller
 {
     private const GUEST_RECIPE_LIMIT = 2;
+
+    private function databaseFailureResponse(QueryException $exception, string $operation)
+    {
+        $sqlState = (string) $exception->getCode();
+        $databaseError = strtolower($exception->getPrevious()?->getMessage() ?? '');
+
+        Log::error('Recipe database operation failed.', [
+            'operation' => $operation,
+            'exception_class' => get_class($exception),
+            'sql_state' => $sqlState,
+            'connection' => $exception->getConnectionName(),
+            'query' => $exception->getSql(),
+            'database_error' => $exception->getPrevious()?->getMessage(),
+        ]);
+
+        $missingTable = in_array($sqlState, ['42P01', '42S02'], true)
+            || str_contains($databaseError, 'no such table');
+
+        $message = $missingTable
+            ? 'Skema database belum lengkap: tabel yang diperlukan tidak tersedia. Jalankan php artisan migrate --force, lalu coba lagi.'
+            : 'Operasi database gagal. Periksa koneksi database dan log Laravel untuk detailnya.';
+
+        return response($message, 503);
+    }
 
     /**
      * Hitung jumlah resep yang sudah diminta oleh tamu (berdasarkan session & cookie).
@@ -25,7 +51,12 @@ class RecipeController extends Controller
 
     public function index(Request $request)
     {
-        $recipes = Recipe::latest()->get();
+        try {
+            $recipes = Recipe::latest()->get();
+        } catch (QueryException $exception) {
+            return $this->databaseFailureResponse($exception, 'list recipes');
+        }
+
         $guestLimit = self::GUEST_RECIPE_LIMIT;
         $guestUsed = auth()->check() ? 0 : $this->getGuestRecipeCount($request);
         $guestRemaining = max(0, $guestLimit - $guestUsed);
@@ -145,13 +176,17 @@ class RecipeController extends Controller
         $imageUrl = $imageService->resolveAndStoreImage($title, $userInput, $imageKeyword);
 
         // Simpan ke database
-        Recipe::create([
-            'user_id' => auth()->id(),
-            'title' => $title,
-            'ingredients' => $userInput,
-            'content' => $recipeContent,
-            'image_url' => $imageUrl
-        ]);
+        try {
+            Recipe::create([
+                'user_id' => auth()->id(),
+                'title' => $title,
+                'ingredients' => $userInput,
+                'content' => $recipeContent,
+                'image_url' => $imageUrl
+            ]);
+        } catch (QueryException $exception) {
+            return $this->databaseFailureResponse($exception, 'store recipe');
+        }
 
         $redirect = redirect()->route('recipes.index');
 
@@ -168,16 +203,21 @@ class RecipeController extends Controller
 
     public function destroy($id)
     {
-        $recipe = Recipe::findOrFail($id);
+        try {
+            $recipe = Recipe::findOrFail($id);
 
-        if (!empty($recipe->image_url) && str_starts_with($recipe->image_url, '/images/recipes/')) {
-            $localPath = public_path(ltrim($recipe->image_url, '/'));
-            if (File::exists($localPath)) {
-                File::delete($localPath);
+            if (!empty($recipe->image_url) && str_starts_with($recipe->image_url, '/images/recipes/')) {
+                $localPath = public_path(ltrim($recipe->image_url, '/'));
+                if (File::exists($localPath)) {
+                    File::delete($localPath);
+                }
             }
+
+            $recipe->delete();
+        } catch (QueryException $exception) {
+            return $this->databaseFailureResponse($exception, 'delete recipe');
         }
 
-        $recipe->delete();
         return redirect()->back();
     }
 }
