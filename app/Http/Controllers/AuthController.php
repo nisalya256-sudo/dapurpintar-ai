@@ -8,6 +8,7 @@ use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
 
 class AuthController extends Controller
 {
@@ -63,7 +64,7 @@ class AuthController extends Controller
     public function register(Request $request)
     {
         try {
-            $validated = $request->validate([
+            $validated = Validator::make($request->all(), [
                 'name' => ['required', 'string', 'max:255'],
                 'email' => ['required', 'string', 'email', 'max:255', 'unique:users'],
                 'password' => ['required', 'string', 'min:6', 'confirmed'],
@@ -75,7 +76,7 @@ class AuthController extends Controller
                 'password.required' => 'Kata sandi wajib diisi.',
                 'password.min' => 'Kata sandi minimal terdiri dari 6 karakter.',
                 'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
-            ]);
+            ])->validate();
 
             $user = User::create([
                 'name' => $validated['name'],
