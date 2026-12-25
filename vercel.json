@@ -17,7 +17,7 @@
       "dest": "/images/$1"
     },
     {
-      "src": "/(favicon\.ico|robots\.txt)",
+      "src": "/(favicon/.ico|robots/.txt)",
       "dest": "/$1"
     },
     {
