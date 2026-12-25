@@ -44,4 +44,4 @@ finally {
 
 After migration, run `php artisan migrate:status` again and confirm the recipes migrations are marked as run. If `recipes` is still missing while its migration is marked as run, stop and investigate the database/schema selected by the connection; do not drop tables or reset migration history.
 
-For Vercel, configure the same `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_SSLMODE=require` values in the deployment environment. Apply migrations once from a trusted CLI or deployment job, not from a serverless request, then redeploy the app.
+For Vercel, set `APP_ENV=production` and `APP_DEBUG=false` so uncaught exceptions do not expose SQL, database host details, or stack traces to visitors. Configure the same `DB_CONNECTION`, `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD`, and `DB_SSLMODE=require` values in the deployment environment. Apply migrations once from a trusted CLI or deployment job, not from a serverless request, then redeploy the app.
