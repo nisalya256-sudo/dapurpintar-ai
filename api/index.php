@@ -21,4 +21,4 @@ $_ENV['APP_ROUTES_CACHE'] = '/tmp/bootstrap/cache/routes-v7.php';
 $_ENV['APP_EVENTS_CACHE'] = '/tmp/bootstrap/cache/events.php';
 $_ENV['VIEW_COMPILED_PATH'] = '/tmp/storage/framework/views';
 
-require DIR . '/../public/index.php';
+require __DIR__ . '/../public/index.php';
